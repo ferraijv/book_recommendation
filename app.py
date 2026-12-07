@@ -1,9 +1,7 @@
 from flask import Flask, request, render_template, redirect, url_for, flash, abort
-import openai
 import os
 import boto3
 import json
-from openai import OpenAI
 import logging
 import requests
 from markdown2 import markdown, Markdown
@@ -16,8 +14,7 @@ from utils.db_utils import db, User, Book, UserBook, ReaderProfile
 from contextlib import contextmanager
 from utils.blog_utils import load_blog_posts
 from utils.gemini_utils import set_obscurity, create_prompt, get_book_recommendations, get_reader_profile_recommendations
-from utils.config_utils import get_secrets
-from utils.spotify_utils import get_audiobook_details, search_spotify_podcasts
+from utils.config_utils import load_required_secrets
 from sqlalchemy.sql.expression import func
 from werkzeug.utils import secure_filename
 import csv
@@ -80,26 +77,20 @@ def get_amazon_search_link(title, author):
     return f"{base_url}?k={query}&tag=bookrecom0e1f-20"  # TODO parameterize the tag
 
 
-# Example usage (in your main app code):
-openai_api_key_raw = get_secrets("openai_api_key")
-gemini_api_key_raw = get_secrets("gemini_api_key")
-google_books_api_key_raw = get_secrets("google_books_api")
-postgres_url = get_secrets("postgres_url")['postgres_url']
-flask_secret_key = get_secrets("flask_secret_key")['flask_secret_key']
-spotify_credentials = get_secrets("spotify_credentials")
+# Load and validate required application secrets on startup
+_secrets = load_required_secrets({
+    "gemini_api_key": ("gemini_api_key", "gemini_api_key"),
+    "google_books_api_key": ("google_books_api", "api_key"),
+    "postgres_url": ("postgres_url", "postgres_url"),
+    "flask_secret_key": ("flask_secret_key", "flask_secret_key"),
+})
 
-# Extract the OpenAI API key from the secret
-openai_api_key = openai_api_key_raw['api_key']
-google_books_api_key = google_books_api_key_raw['api_key']
+gemini_api_key = _secrets["gemini_api_key"]
+google_books_api_key = _secrets["google_books_api_key"]
+postgres_url = _secrets["postgres_url"]
+flask_secret_key = _secrets["flask_secret_key"]
 
-"""
-client = OpenAI(
-    # defaults to os.environ.get("OPENAI_API_KEY")
-    api_key=openai_api_key,
-)
-"""
-
-client = genai.Client(api_key=gemini_api_key_raw['gemini_api_key'])
+client = genai.Client(api_key=gemini_api_key)
 
 # Initialize Flask app
 app = Flask(__name__)
@@ -333,4 +324,5 @@ def robots_txt():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    debug_mode = os.environ.get("FLASK_DEBUG", "").lower() in ("1", "true", "yes")
+    app.run(debug=debug_mode)
